@@ -1,4 +1,4 @@
-from DPATE.data import normal_data, covariance_data, binary_outcome_data, DataWrapper, split_data
+from DPATE.data import covariance_data, binary_outcome_data, DataWrapper, split_data
 from DPATE.models import PrivPropScoreModel
 from DPATE.estimators import (
     non_private_ate,

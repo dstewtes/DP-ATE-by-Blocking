@@ -105,51 +105,6 @@ def covariance_data_test(algs, nums, epsilon, title, tau= 2.0, trials = 500, ove
                 json.dump(summary, f, indent=2, cls=NumpyEncoder)
     return summary
 
-def normal_data_test(algs, nums, epsilon, title, trials = 500, seed= None):
-
-    
-    summary = {str(n): {str(eps): {a: {'bias': 0.0, 'rmse': 0.0} for a in algs} for eps in epsilon} for n in nums}
-    RNG = np.random.default_rng(seed)
-
-    tau = 1.0
-    Cy = 2.0
-    for n in nums:
-        for eps in epsilon:
-            
-            for t in range(trials):
-
-                dataset = normal_data(n, tau=tau, rng=RNG)
-
-                for a in algs:
-
-                    # restructure the methods to do the splitting theirselves.
-                    if a == 'NonPriv':
-                        # We don't need to use the unscaled Xs lol
-                        # probably would be easier to have the input be the datawrapper and deal with this in the non private bit idk
-                        ate = non_private_ate(Xs = dataset.unscaled_Xs,Ws= dataset.Ws,Ys = dataset.Ys, crossfit=True)
-                    else:
-                        ate = algs_dict[a](Xs = dataset.Xs, Ws = dataset.Ws, Ys = dataset.Ys, eps = eps, Y_bound=Cy, **basic_params[a])
-
-
-                    # difference and squared error for later:
-                    summary[str(n)][str(eps)][a]['bias'] += ate - tau
-                    summary[str(n)][str(eps)][a]['rmse'] += (ate - tau) ** 2
-                
-              
-
-                if t % 100 == 0:
-                    print(f'Trial {t} of {trials}: n = {n}, eps = {eps}')
-            for a in algs:
-                summary[str(n)][str(eps)][a]['bias'] /= trials
-
-                summary[str(n)][str(eps)][a]['rmse'] /= trials
-                summary[str(n)][str(eps)][a]['rmse'] = sqrt(summary[str(n)][str(eps)][a]['rmse'])
-
-
-            
-            with open(os.path.join('res', f'{title}.json'), 'w') as f:
-                json.dump(summary, f, indent=2, cls=NumpyEncoder)
-
 
 def split_data_test(algs, nums, epsilon, title, seed=42):
 

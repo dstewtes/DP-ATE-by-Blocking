@@ -3,6 +3,10 @@ import os
 import json
 from math import sqrt
 
+import csv
+import scipy
+
+
 import matplotlib.pyplot as plt
 import matplotlib.ticker
 
@@ -124,6 +128,43 @@ def unbalanced_and_low_overlap():
         axs[1].set(xlabel='Number of Datapoints', ylabel='Root Mean Squared Error')
 
     fig.savefig(os.path.join('figs', 'paper_figs', 'low_overlap_unbalanced.pdf'))
+
+def real_data_hypothesis_testing():
+
+    with open(os.path.join('res', 'output', f'real_data.json'), 'r') as f:
+        out = json.load(f)
+
+    datas = ['psid', 'psid2', 'psid3']
+    epsilon = [0.25, 1.0, 3.0]
+    alg = ['SeqIPW', 'DPBlocking', 'LGPM19']
+    hyp = {d: {str(eps): {a: {a2 : None for a2 in alg} for a in alg} for eps in epsilon} for d in datas}
+
+    non_priv_taus = {'psid':0.224,'psid2':0.461,'psid3':0.387}
+
+    for d in datas:
+        for eps in epsilon:
+            for a in alg:
+                for i in range(500):
+                    out[str(eps)][d][a][i] = abs(out[str(eps)][d][a][i] - non_priv_taus[d])
+    for d in datas:
+        for eps in epsilon:
+            for a in alg:
+                for a2 in alg:
+                    if a != a2:
+                        hyp[d][str(eps)][a][a2] = stats.wilcoxon(out[str(eps)][d][a], out[str(eps)][d][a2])
+    
+                    with open(os.path.join('res', 'hyp', f'real_data.json'), 'w') as f:
+                                json.dump(hyp, f, indent=2, cls=NumpyEncoder)
+
+    with open(os.path.join('res','hyp', 'real_data.csv'), 'w', newline='') as f:
+        writer = csv.writer(f)
+        writer.writerow(['eps', 'dataset', 'DPBlocking V. SeqIPW', 'DPBlocking V. LGPM19', 'SeqIPW V. LGPM19'])
+        for eps in epsilon:
+            for d in datas:
+                writer.writerow([eps,d,
+                                '%.3g' % hyp[d][str(eps)]['DPBlocking']['SeqIPW'].pvalue,
+                                '%.3g' % hyp[d][str(eps)]['DPBlocking']['LGPM19'].pvalue,
+                                '%.3g' % hyp[d][str(eps)]['SeqIPW']['LGPM19'].pvalue])
 
 def LEBJ_comparison():
     
