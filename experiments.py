@@ -6,11 +6,6 @@ import pandas as pd
 from math import sqrt
 
 from DPATE import *
-from figures import *
-
-
-import matplotlib.pyplot as plt
-import matplotlib.ticker
 
 
 def calc_bins(n,eps=0):

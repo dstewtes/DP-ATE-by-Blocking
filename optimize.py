@@ -5,7 +5,7 @@ import json
 from math import sqrt
 
 from DPATE import *
-from figures import *
+from figures import param_plots_with_const_eps
 
 basic_params = {
     'LPGM19': {'alpha': 0.5, 'delta': pow(10,-6), 'distr': 'gaussian', 'prop_clip' : 0.1},
