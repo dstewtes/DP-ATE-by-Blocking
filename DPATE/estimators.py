@@ -6,6 +6,7 @@ from math import sqrt
 
 from .models import PrivPropScoreModel
 from .utils import get_noise, calc_ate
+from .yuan_et_al_utils import *
 
 
 
@@ -619,3 +620,108 @@ def dp_nipw_sequential(
 
     return ate
 
+
+
+
+def dp_psm(
+    Xs,
+    Ws,
+    Ys,
+    eps,
+    n_neighbors,
+    h,
+    e1_r,
+    e2_r,
+    Y_bound
+):
+    # based on Yuan et al.
+    # mostly copied and pasted from https://github.com/sec-priv/PrivATE/blob/main/main_sample.py
+
+    # translate variable names to make sure their code works as is
+    B = 2 * Y_bound
+    epsilon = eps
+
+
+    # set up privacy budget
+    model_r = 0.5
+    e3_r = 1 - e1_r - e2_r
+
+    e11_r = e1_r * model_r
+    e12_r = e1_r - e11_r
+
+    data_len = len(Ys)
+
+    
+
+    data = pd.DataFrame(np.column_stack((Xs, Ws, Ys)), columns = [f"x{cov}" for cov in range(Xs.shape[1])] + ["treatment", "y_factual"])
+
+
+    eps11 = epsilon * e11_r
+    eps12 = epsilon * e12_r
+    eps2 = epsilon * e2_r
+    eps3 = epsilon * e3_r
+
+    cov_ind = 0 # hard coded based on how i set up df
+    cov_len = Xs.shape[1]
+    covariates = data[[f'x{i}' for i in range(cov_ind, cov_ind+cov_len)]].values
+
+    data_len = len(data)
+
+    reg_C = 1.0
+
+    model = LogisticRegression(C=reg_C, solver='lbfgs') # deleted the penalty since that's deprecated...
+    model.fit(covariates, data['treatment'])
+    w_star = model.coef_.flatten()  
+    sensitivity_w = 2 * len(w_star) / (data_len * reg_C)
+
+    data['propensity_score'] = model.predict_proba(covariates)[:, 1]
+    propensity_score = np.array(data['propensity_score']).reshape(data_len,1)
+
+    distance_matrix_true = cal_dis_mat(covariates)
+
+    treat_ind_true = data[data['treatment']==1].index
+    control_ind_true = data[data['treatment']==0].index
+
+    len_treat = len(treat_ind_true)
+    len_control = len(control_ind_true)
+
+    df_matched, control_match_count, treated_match_count = psm_match(data,n_neighbors)
+
+    max_control_matches = np.max(control_match_count)
+    max_treated_matches = np.max(treated_match_count)
+
+    
+    # eps11: add noise to the true weight
+    noise_w = np.random.laplace(0, sensitivity_w / eps11, size=w_star.shape)
+    w_dp = w_star + noise_w 
+
+
+    # eps12: add noise to the e(X)
+    logits = np.dot(covariates, w_dp) 
+    propensity_scores = 1 / (1 + np.exp(-logits))  # sigmoid 
+    
+    noise_p = np.random.laplace(0, 1 / eps12, size=propensity_scores.shape)
+    propensity_scores_dp = np.clip(propensity_scores + noise_p, 0, 1)
+    
+    data['propensity_score_dp'] = propensity_scores_dp
+    
+    # eps2: add noise to the treated/control
+    data['treatment_dp'] = data['treatment'].apply(lambda t: random_response(t, eps2))
+
+
+    len_treat = len(data[data['treatment_dp'] == 1])
+    len_control = len(data[data['treatment_dp'] == 0])
+
+
+    treat_ind = data[data['treatment_dp']==1].index
+    control_ind = data[data['treatment_dp']==0].index
+
+    
+    sel_cov_noisy = data['propensity_score_dp'].values.reshape(-1,1)
+
+    sel_dis_mat = cal_dis_mat(sel_cov_noisy)
+
+    M_noise = cal_M1(sel_dis_mat,treat_ind,control_ind,n_neighbors)
+    k1, k2 = cal_k_sample(eps3,len_treat,len_control,M_noise,h)
+    
+    return cal_ate(data,sel_dis_mat,eps3,B,n_neighbors,k1,k2)
